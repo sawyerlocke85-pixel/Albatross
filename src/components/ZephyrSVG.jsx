@@ -1,26 +1,33 @@
 import { useEffect, useRef } from "react";
 
 /**
- * Zephyr Z1 — flat top-down schematic matching the site's two reference renders
- * (ivory page, #6c9fbd body, dark ink outlines).
+ * Zephyr Z1 — flat top-down schematic (ivory page, #6c9fbd body, dark ink outlines).
  * Local coords: fuselage on the x-axis, nose +x, tail -x, centre (0,0). Body Ø60, length ~488.
  *
- * REST STATE = final cruise pose: wings deployed AND slid aft (wrapper .z-slide = translate(-45,0)),
- * panel closed, booster hidden inside the grey base, z-exhaust / z-puff at opacity 0.
- * Wing roots still sit at pivot (10,0) in their own group; .z-slide moves them aft afterwards.
- * Wing swing: z-wing-u rotates 90 -> 0, z-wing-l rotates -90 -> 0 around (10,0)  (stowed = pointing at the nose).
+ * REAL SEQUENCE (this is what <ZephyrSVG demo /> plays):
+ *  1. Rocket boost      5 motors in the tail booster burn, wings hidden inside the smooth body
+ *  2. Booster ejection  the spent booster slides out the back
+ *  3. Intake opening    4 spring-loaded covers (3 visible from above) are shot off, opening the 90 mm EDF intake
+ *  4. Wing swing-out    two STACKED wings swing out on pivots just below the nose cone (x = 96)
+ *  5. Level + lock      the right wing (the higher one) drops to the left wing's height; the two lock together
+ *  6. Wing slide-down   the locked wing assembly slides down the fuselage, nose -> mid-body (x = 96 -> -10)
+ *  7. Cruise            EDF thrust, callouts
  *
- * <ZephyrSVG demo /> plays a built-in 24 s loop of the whole mission so you can see/tune it
- * (and copy the timings into your own timeline). Without `demo` only the ambient CSS runs.
+ * REST STATE (no `demo`) = final cruise pose: wings out and slid to mid-body, covers + booster gone.
+ * Wings are drawn UNDER the fuselage, so while stowed they are hidden inside it.
+ * Wing local coords: root at y=0, chord centred on x=0 (58 wide, 2 less than the Ø60 body), span +-192.
+ * Stowed, each wing points at the tail (-x): the left wing is rotated -90, the right wing +90.
  */
 
 const INK = "#1c1f22";
-const BODY = "#78a0bd";
+const BODY = "#78a0bd"; // set to "#8b8f97" for the matte-gray prototype look
 const FUSE =
   "M-248 -30 L106 -30 C150 -30 205 -20 232 -4 Q237 0 232 4 C205 20 150 30 106 30 L-248 30 Q-252 30 -252 26 L-252 -26 Q-252 -30 -248 -30 Z";
 const NOSE = "M106 -30 C150 -30 205 -20 232 -4 Q237 0 232 4 C205 20 150 30 106 30 Z";
+const PIVOT_X = 96; // wings start here, just below the nose cone
+const CRUISE_X = -10; // wings end here, mid-body
 const wingShape = (s) =>
-  `M-19 0 V${s * 188} Q-19 ${s * 192} -15 ${s * 192} H35 Q39 ${s * 192} 39 ${s * 188} V0 Z`;
+  `M-29 0 V${s * 188} Q-29 ${s * 192} -25 ${s * 192} H25 Q29 ${s * 192} 29 ${s * 188} V0 Z`;
 
 const Bolt = ({ x, y, r = 1.6 }) => (
   <g>
@@ -29,39 +36,47 @@ const Bolt = ({ x, y, r = 1.6 }) => (
   </g>
 );
 
+/* s = -1: left wing (top of screen), s = +1: right wing (bottom). The right wing is the higher one in the stack. */
 function Wing({ s }) {
-  const k = s < 0 ? "u" : "l";
+  const k = s < 0 ? "l" : "r";
   const Y = (v) => s * v;
   return (
     <g className={`z-wing-${k}`}>
-      <path d={wingShape(s)} fill="#6b7075" stroke={INK} strokeWidth="1.2" strokeLinejoin="round" />
-      {/* aileron on the trailing edge, outboard */}
-      <rect x="-19" y={s < 0 ? -176 : 119} width="14" height="57" fill="#737880" stroke={INK} strokeWidth="1" />
-      <path d={`M-5 ${Y(124)} H3 M-5 ${Y(171)} H3`} stroke={INK} strokeWidth="1.4" strokeLinecap="round" />
-      <Bolt x={-12} y={Y(125)} r={1.3} />
-      <Bolt x={-12} y={Y(170)} r={1.3} />
-      <Bolt x={32} y={Y(184)} r={1.3} />
-      <Bolt x={-12} y={Y(184)} r={1.3} />
-      <path d={`M39 0 V${Y(188)}`} stroke="#fff" strokeOpacity=".18" />
-      {/* nav light */}
-      <circle className="z-blink" cx="32" cy={Y(186)} r="5" fill={s < 0 ? "#ff4d4d" : "#2fd66f"} opacity=".28" />
-      <circle className="z-blink" cx="32" cy={Y(186)} r="2" fill={s < 0 ? "#ff5a5a" : "#35e07a"} />
-      <g clipPath={`url(#z-clip-w${k})`}>
-        <rect className={`z-sweep-${k}`} x="-19" y="-14" width="58" height="28" fill="url(#z-g-sweepv)" opacity="0" />
+      {/* height cue: shadow under the higher wing, fades when it drops to the left wing's level */}
+      {s > 0 && <path className="z-wshadow" d={wingShape(s)} transform="translate(5 7)" fill={INK} opacity="0" />}
+      <g className={`z-wlift-${k}`}>
+        <path d={wingShape(s)} fill="#6b7075" stroke={INK} strokeWidth="1.2" strokeLinejoin="round" />
+        <rect x="-29" y={s < 0 ? -176 : 119} width="14" height="57" fill="#737880" stroke={INK} strokeWidth="1" />
+        <path d={`M-15 ${Y(124)} H-7 M-15 ${Y(171)} H-7`} stroke={INK} strokeWidth="1.4" strokeLinecap="round" />
+        <Bolt x={-22} y={Y(125)} r={1.3} />
+        <Bolt x={-22} y={Y(170)} r={1.3} />
+        <Bolt x={-22} y={Y(184)} r={1.3} />
+        <Bolt x={22} y={Y(184)} r={1.3} />
+        <path d={`M29 0 V${Y(188)}`} stroke="#fff" strokeOpacity=".18" />
+        <circle className="z-blink" cx="22" cy={Y(186)} r="5" fill={s < 0 ? "#ff4d4d" : "#2fd66f"} opacity=".28" />
+        <circle className="z-blink" cx="22" cy={Y(186)} r="2" fill={s < 0 ? "#ff5a5a" : "#35e07a"} />
       </g>
     </g>
   );
 }
 
-function Cover({ cls, s }) {
-  const y0 = s < 0 ? -30 : 0;
+/* Intake covers: seen from above, 4 covers around the tail = top edge, face, bottom edge (+1 hidden underneath) */
+const COVERS = [
+  { k: "a", y: -30, h: 10 },
+  { k: "b", y: -20, h: 40 },
+  { k: "c", y: 20, h: 10 },
+];
+function Cover({ k, y, h }) {
   return (
-    <g className={cls}>
-      <rect x="-138.5" y={y0} width="43" height="30" fill="#5a5a5a" />
-      <path d={`M-135.5 0 V${s * 27} H-98.5 V0`} fill="none" stroke="#c9c9c9" strokeWidth="1.8" />
-      <path d={`M-138.5 0 V${s * 30} H-95.5 V0`} fill="none" stroke={INK} strokeWidth="1.2" />
-      <Bolt x={-132} y={s * 23} />
-      <Bolt x={-102} y={s * 23} />
+    <g className={`z-cover-${k}`}>
+      <rect x="-138.5" y={y} width="43" height={h} fill="#5a5a5a" stroke={INK} strokeWidth="1.2" />
+      {k === "b" && (
+        <>
+          <rect x="-135.5" y="-17" width="37" height="34" fill="none" stroke="#c9c9c9" strokeWidth="1.6" />
+          <Bolt x={-131} y={-12} />
+          <Bolt x={-103} y={12} />
+        </>
+      )}
     </g>
   );
 }
@@ -103,14 +118,7 @@ export default function ZephyrSVG({ demo = false }) {
           <stop offset=".5" stopColor="#fff" stopOpacity=".4" />
           <stop offset="1" stopColor="#fff" stopOpacity="0" />
         </linearGradient>
-        <linearGradient id="z-g-sweepv" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#fff" stopOpacity="0" />
-          <stop offset=".5" stopColor="#fff" stopOpacity=".3" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0" />
-        </linearGradient>
         <clipPath id="z-clip-fuse"><path d={FUSE} /></clipPath>
-        <clipPath id="z-clip-wu"><path d={wingShape(-1)} /></clipPath>
-        <clipPath id="z-clip-wl"><path d={wingShape(1)} /></clipPath>
         <g id="z-blades">
           {Array.from({ length: 9 }, (_, i) => (
             <path key={i} d="M0 0 L2.4 -13 Q7 -10 6.4 -3 Z" fill="#4a5360" opacity=".95" transform={`rotate(${40 * i})`} />
@@ -130,30 +138,30 @@ export default function ZephyrSVG({ demo = false }) {
           ))}
         </g>
 
-        {/* BOOSTER — grey block fully concealed inside the grey base (drawn behind the fuselage).
-            Three small flames leave through the tail; at apogee the whole group slides out (-x) and drops away. */}
-        <g className="z-booster">
-          <g className="z-flame">
-            <ellipse className="z-glow-pulse" cx="-290" cy="0" rx="64" ry="34" fill="url(#z-glow)" />
+        {/* BOOSTER — square block with 5 motors, hidden inside the tail section (drawn behind the fuselage).
+            It slides out the back (-x) after burnout and drops away. */}
+        <g className="z-booster" opacity="0">
+          <g className="z-flame" opacity="0">
+            <ellipse className="z-glow-pulse" cx="-290" cy="0" rx="64" ry="38" fill="url(#z-glow)" />
             <g className="z-flame-core">
-              {[-14, 0, 14].map((y, i) => (
-                <g key={y} className="z-jit" style={{ animationDuration: `${0.2 + i * 0.03}s`, animationDelay: `${-0.07 * i}s` }}>
-                  <path d={`M-250 ${y - 5.5} C-282 ${y - 9} -320 ${y - 3} -350 ${y} C-320 ${y + 3} -282 ${y + 9} -250 ${y + 5.5} Z`} fill="url(#z-g-flame)" />
-                  <path d={`M-250 ${y - 2.6} C-268 ${y - 4} -290 ${y - 1.5} -310 ${y} C-290 ${y + 1.5} -268 ${y + 4} -250 ${y + 2.6} Z`} fill="#fff6cf" opacity=".92" />
+              {[-18, -9, 0, 9, 18].map((y, i) => (
+                <g key={y} className="z-jit" style={{ animationDuration: `${0.2 + i * 0.02}s`, animationDelay: `${-0.06 * i}s` }}>
+                  <path d={`M-250 ${y - 3.6} C-278 ${y - 6} -312 ${y - 2} -340 ${y} C-312 ${y + 2} -278 ${y + 6} -250 ${y + 3.6} Z`} fill="url(#z-g-flame)" />
+                  <path d={`M-250 ${y - 1.7} C-266 ${y - 2.6} -284 ${y - 1} -302 ${y} C-284 ${y + 1} -266 ${y + 2.6} -250 ${y + 1.7} Z`} fill="#fff6cf" opacity=".92" />
                 </g>
               ))}
             </g>
           </g>
-          {[-14, 0, 14].map((y) => (
-            <path key={y} d={`M-246 ${y - 4} L-252 ${y - 6.5} L-252 ${y + 6.5} L-246 ${y + 4} Z`} fill={INK} />
+          {[-18, -9, 0, 9, 18].map((y) => (
+            <path key={y} d={`M-246 ${y - 3} L-252 ${y - 4.4} L-252 ${y + 4.4} L-246 ${y + 3} Z`} fill={INK} />
           ))}
-          <rect x="-246" y="-22" width="100" height="44" rx="2" fill="#9ea1a6" stroke={INK} strokeWidth="1.2" />
-          <path d="M-236 -22 V22 M-160 -22 V22" stroke={INK} strokeOpacity=".4" />
-          <Bolt x={-241} y={-17} r={1.3} />
-          <Bolt x={-241} y={17} r={1.3} />
+          <rect x="-246" y="-24" width="100" height="48" rx="2" fill="#9ea1a6" stroke={INK} strokeWidth="1.2" />
+          <path d="M-236 -24 V24 M-160 -24 V24" stroke={INK} strokeOpacity=".4" />
+          <Bolt x={-241} y={-19} r={1.3} />
+          <Bolt x={-241} y={19} r={1.3} />
         </g>
 
-        {/* EJECTION CHARGE — vents from the SIDES of the tail */}
+        {/* EJECTION CHARGE — vents from the sides of the tail */}
         <g className="z-puff" opacity="0">
           {[-1, 1].map((s) => (
             <g key={s} fill="#b9bcc2" stroke={INK} strokeOpacity=".5" strokeWidth=".8">
@@ -165,8 +173,9 @@ export default function ZephyrSVG({ demo = false }) {
           ))}
         </g>
 
-        {/* WINGS — deployed at pivot (10,0); .z-slide carries both aft after they swing out */}
-        <g className="z-slide" transform="translate(-45 0)">
+        {/* WINGS — pivot at the carrier origin; .z-slide moves the whole locked assembly (x = 96 -> -10).
+            Drawn under the fuselage, so stowed wings are hidden inside it. */}
+        <g className="z-slide" transform={`translate(${CRUISE_X} 0)`}>
           <Wing s={-1} />
           <Wing s={1} />
         </g>
@@ -191,45 +200,47 @@ export default function ZephyrSVG({ demo = false }) {
         <path className="z-pulse" d="M-90 -21 H98 M-90 21 H98" stroke="#c9deec" strokeWidth="1.6" strokeLinecap="round" />
         <circle cx="231" cy="0" r="2.8" fill="#fff" stroke={INK} strokeWidth=".5" />
         <circle cx="231.6" cy="0" r="1.1" fill="#8b8f97" />
-        <circle cx="10" cy="0" r="3" fill="#d9dce0" stroke={INK} strokeWidth=".6" />
-        {/* tail strobe */}
         <circle className="z-strobe" cx="-232" cy="0" r="6" fill="#fff" opacity=".7" />
         <circle className="z-strobe" cx="-232" cy="0" r="2" fill="#fff" opacity=".7" />
         <g clipPath="url(#z-clip-fuse)">
           <rect className="z-sweep" x="0" y="-30" width="40" height="60" fill="url(#z-g-sweep)" opacity="0" />
         </g>
 
-        {/* OPEN EDF INTAKE (hidden by the panel until it ejects) */}
+        {/* SLIDE TRACK + WING CARRIER (on top of the fuselage): shows the lock and the slide-down */}
+        <path className="z-rail" d={`M${CRUISE_X} -24 H${PIVOT_X} M${CRUISE_X} 24 H${PIVOT_X}`} stroke="#fff" strokeWidth="1.4" strokeDasharray="5 4" opacity="0" />
+        <g className="z-carrier" transform={`translate(${CRUISE_X} 0)`}>
+          <rect className="z-band" x="-29" y="-30" width="58" height="60" fill="none" stroke="#2f5d7c" strokeWidth="1.2" opacity="0" />
+          <circle className="z-lockring" r="14" fill="none" stroke="#fff" strokeWidth="2" opacity="0" />
+          <g className="z-latch" opacity="0">
+            <rect x="-5" y="-27" width="10" height="7" fill="#2f5d7c" stroke={INK} strokeWidth=".6" />
+            <rect x="-5" y="20" width="10" height="7" fill="#2f5d7c" stroke={INK} strokeWidth=".6" />
+          </g>
+          <circle r="3" fill="#d9dce0" stroke={INK} strokeWidth=".6" />
+        </g>
+
+        {/* OPEN EDF INTAKE (hidden by the covers until they are shot off) */}
         <g className="z-intake">
           <rect x="-138.5" y="-30" width="43" height="60" fill="#eeeeee" stroke={INK} strokeWidth="1.2" />
           <rect x="-135.5" y="-27" width="37" height="54" fill="none" stroke="#c9c9c9" strokeWidth="1.2" />
-          {[[-134, -26], [-100, -26], [-134, 26], [-100, 26]].map(([x, y]) => (
-            <circle key={`${x}${y}`} cx={x} cy={y} r="1.1" fill="#8b8f97" />
-          ))}
           <circle cx="-123" cy="0" r="15.5" fill="#2b2e33" stroke="#8b8f97" strokeWidth="1.4" />
           <g transform="translate(-123 0)">
             <g className="z-rotor">
               <circle className="z-blur" r="14" fill="url(#z-g-blur)" />
-              <g className="z-spin">
-                <circle r="13" fill="none" />
-                <use href="#z-blades" />
-              </g>
-              <g className="z-spin-ghost">
-                <circle r="13" fill="none" />
-                <use href="#z-blades" opacity=".25" />
-              </g>
+              <g className="z-spin"><circle r="13" fill="none" /><use href="#z-blades" /></g>
+              <g className="z-spin-ghost"><circle r="13" fill="none" /><use href="#z-blades" opacity=".25" /></g>
               <circle r="3.6" fill="#a5a8ac" stroke={INK} strokeWidth=".6" />
             </g>
           </g>
           <path d="M-95.5 -29 C-111 -22 -111 22 -95.5 29 Z" fill="#a5a8ac" stroke={INK} strokeWidth="1" />
         </g>
-        {/* the square panel: two halves, identical fill, no visible seam */}
-        <Cover cls="z-cover-a" s={-1} />
-        <Cover cls="z-cover-b" s={1} />
+        {/* the 3 covers visible from above. At rest they are already gone. */}
+        {COVERS.map((c) => (<g key={c.k} opacity="0" className={`z-covwrap-${c.k}`}><Cover {...c} /></g>))}
       </g>
 
-      {/* HUD: airspeed (updated by demo) */}
+      {/* HUD: phase + airspeed (updated by demo) */}
       <g className="z-hud" stroke="none">
+        {PHASES.map((_, i) => (<circle key={i} className={`z-dot-${i}`} cx={-376 + i * 18} cy="-352" r="4" fill="#2f5d7c" opacity=".25" />))}
+        <text className="z-phase" x="-380" y="-326" fontFamily="IBM Plex Mono, monospace" fontSize="14" fontWeight="600" fill={INK}>CRUISE</text>
         <text x="-380" y="318" {...L}>AIRSPEED</text>
         <text className="z-speed" x="-380" y="352" fontFamily="IBM Plex Mono, monospace" fontSize="30" fontWeight="600" fill={INK}>80</text>
         <text x="-318" y="352" fontFamily="IBM Plex Mono, monospace" fontSize="12" letterSpacing="2" fill="#2f5d7c">MPH</text>
@@ -238,9 +249,9 @@ export default function ZephyrSVG({ demo = false }) {
       {/* cruise callouts */}
       <g className="z-callouts" fill="none" stroke="#2f5d7c" strokeWidth="1.5">
         <g className="z-callout">
-          <path className="z-draw" pathLength="1" d="M24 -192 V-36 M24 36 V192 M17 -192 H31 M17 192 H31" />
-          <text className="z-label" x="40" y="-172" {...L}>WINGSPAN</text>
-          <text className="z-value" x="40" y="-150" {...V}>700 MM</text>
+          <path className="z-draw" pathLength="1" d={`M${CRUISE_X + 24} -192 V-36 M${CRUISE_X + 24} 36 V192 M${CRUISE_X + 17} -192 H${CRUISE_X + 31} M${CRUISE_X + 17} 192 H${CRUISE_X + 31}`} />
+          <text className="z-label" x={CRUISE_X + 40} y="-172" {...L}>WINGSPAN</text>
+          <text className="z-value" x={CRUISE_X + 40} y="-150" {...V}>700 MM</text>
         </g>
         <g className="z-callout">
           <path className="z-draw" pathLength="1" d="M-117 -36 L-140 -120 H-300" />
@@ -264,23 +275,33 @@ export default function ZephyrSVG({ demo = false }) {
   );
 }
 
-/* attribute-level text defaults, so your own CSS for .z-label/.z-value still wins */
 const L = { fontFamily: "IBM Plex Mono, monospace", fontSize: 10, letterSpacing: 2, fill: "#2f5d7c", stroke: "none" };
 const V = { fontFamily: "IBM Plex Mono, monospace", fontSize: 15, fontWeight: 600, fill: INK, stroke: "none" };
 
 /* ───────── BUILT-IN MISSION TIMELINE (only runs with <ZephyrSVG demo />) ───────── */
-const LOOP = 24; // seconds
+const LOOP = 26; // seconds
 const T = {
-  boostEnd: 2.5,      // flames cut, speed peaks at 250 mph
-  apogee: 8.5,        // speed has bled down to 45 mph
-  puff: [8.5, 9.6],   // side ejection charge
-  boosterOut: [8.6, 10], boosterFall: [10, 12.2],
-  panel: [9.6, 10.9], // square panel blows off
-  swing: [10.9, 12.6],// wings swing out
-  slide: [12.8, 14.6],// wings slide aft along the fuselage
-  accel: [14.5, 17.5],// EDF takes it 45 -> 80 mph
-  callouts: [16, 17],
+  boostEnd: 3,          // motors cut, speed peaks at 250 mph
+  apogee: 8,            // speed bled down to 45 mph
+  puff: [8.2, 9.3],     // side ejection charge
+  boosterOut: [8.4, 10], boosterFall: [10, 12.3],
+  covers: [10.4, 11.9], // 3 covers shot off, staggered
+  swing: [12, 13.8],    // wings swing out on pivots under the nose cone
+  level: [14, 14.8],    // right wing drops to the left wing's height
+  lock: [14.8, 15.4],   // wings latch together
+  slide: [15.7, 18.4],  // locked wings slide down the fuselage
+  accel: [18.4, 21.8],  // EDF takes it 45 -> 80 mph
+  callouts: [20, 21],
 };
+const PHASES = [
+  [0, "ROCKET BOOST"],
+  [8.2, "BOOSTER EJECTION"],
+  [10.4, "INTAKE OPENING"],
+  [12, "WING SWING-OUT"],
+  [14, "WINGS LEVEL + LOCK"],
+  [15.7, "WING SLIDE-DOWN"],
+  [18.4, "CRUISE"],
+];
 const clamp = (x) => Math.min(1, Math.max(0, x));
 const seg = (t, [a, b]) => clamp((t - a) / (b - a));
 const eo = (x) => 1 - Math.pow(1 - x, 3);
@@ -297,32 +318,59 @@ function pose(svg, t) {
   else v = 45 + 35 * eio(seg(t, T.accel));
   const sp = $("z-speed"); if (sp) sp.textContent = Math.round(v);
 
+  let pi = 0;
+  PHASES.forEach(([a], i) => { if (t >= a) pi = i; });
+  const ph = $("z-phase"); if (ph) ph.textContent = PHASES[pi][1];
+  PHASES.forEach((_, i) => set(`z-dot-${i}`, "opacity", i <= pi ? 1 : 0.25));
+
+  // 1-2. boost + booster ejection
   set("z-flame", "opacity", 1 - seg(t, [T.boostEnd, T.boostEnd + 0.5]));
-
-  const out = eio(seg(t, T.boosterOut)) * 140, fall = seg(t, T.boosterFall);
+  const out = eio(seg(t, T.boosterOut)) * 150, fall = seg(t, T.boosterFall);
   set("z-booster", "transform", `translate(${-(out + fall * 20)} ${fall * fall * 150}) rotate(${fall * 28} -196 0)`);
-  set("z-booster", "opacity", 1 - seg(t, [11.4, 12.2]));
-
+  set("z-booster", "opacity", 1 - seg(t, [11.4, 12.3]));
   const p = seg(t, T.puff);
   set("z-puff", "opacity", Math.sin(Math.PI * p) * 0.9);
-  const ps = 1 + 0.9 * p;
-  set("z-puff", "transform", `translate(-240 0) scale(${ps}) translate(240 0)`);
+  set("z-puff", "transform", `translate(-240 0) scale(${1 + 0.9 * p}) translate(240 0)`);
 
-  const c = eio(seg(t, T.panel)), co = 1 - seg(t, [T.panel[0] + 0.5, T.panel[1]]);
-  set("z-cover-a", "transform", `translate(${-c * 8} ${-c * 70}) rotate(${-c * 35} -117 -15)`);
-  set("z-cover-b", "transform", `translate(${-c * 8} ${c * 70}) rotate(${c * 35} -117 15)`);
-  set("z-cover-a", "opacity", co);
-  set("z-cover-b", "opacity", co);
+  // 3. intake covers: edge covers fly sideways, the face cover pops toward the camera
+  COVERS.forEach(({ k }, i) => {
+    const a = T.covers[0] + i * 0.35;
+    const c = eo(seg(t, [a, a + 0.8]));
+    const gone = 1 - seg(t, [a + 0.35, a + 0.8]);
+    const wrap = `z-covwrap-${k}`;
+    set(wrap, "opacity", t < a ? 1 : gone);
+    if (k === "b") set(wrap, "transform", `translate(${-117 - 14 * c} 0) scale(${1 + 1.4 * c}) translate(117 0)`);
+    else {
+      const d = k === "a" ? -1 : 1;
+      set(wrap, "transform", `translate(${-12 * c} ${d * 120 * c}) rotate(${d * 70 * c} -117 ${d * 25})`);
+    }
+  });
+  set("z-exhaust", "opacity", seg(t, [12, 13]));
 
+  // 4. swing out (stowed = pointing at the tail), pivots at x = 96
   const sw = eo(seg(t, T.swing));
-  set("z-wing-u", "transform", `rotate(${90 * (1 - sw)} 10 0)`);
-  set("z-wing-l", "transform", `rotate(${-90 * (1 - sw)} 10 0)`);
-  set("z-slide", "transform", `translate(${-45 * eio(seg(t, T.slide))} 0)`);
+  set("z-wing-l", "transform", `rotate(${-90 * (1 - sw)})`);
+  set("z-wing-r", "transform", `rotate(${90 * (1 - sw)})`);
+  set("z-band", "opacity", seg(t, [T.swing[0], T.swing[0] + 0.5]));
 
-  set("z-exhaust", "opacity", seg(t, [11.5, 12.5]));
+  // 5. level + lock: the higher (right) wing drops, shadow fades, latches click shut
+  const lv = eio(seg(t, T.level));
+  set("z-wlift-r", "transform", `scale(${1 + 0.07 * (1 - lv)})`);
+  set("z-wshadow", "opacity", 0.32 * (1 - lv) * seg(t, [12.6, 13.6]));
+  const lk = seg(t, T.lock);
+  set("z-lockring", "transform", `scale(${1 + 1.6 * lk})`);
+  set("z-lockring", "opacity", lk > 0 && lk < 1 ? 1 - lk : 0);
+  set("z-latch", "opacity", t >= T.lock[0] ? 1 : 0);
+
+  // 6. slide-down: whole locked assembly travels nose -> mid-body
+  const sl = eio(seg(t, T.slide));
+  const x = PIVOT_X + (CRUISE_X - PIVOT_X) * sl;
+  set("z-slide", "transform", `translate(${x} 0)`);
+  set("z-carrier", "transform", `translate(${x} 0)`);
+  set("z-rail", "opacity", seg(t, [T.lock[0], T.slide[0]]) * (1 - seg(t, [T.slide[1], T.slide[1] + 0.8])));
+
   set("z-callouts", "opacity", seg(t, T.callouts));
-
-  svg.style.opacity = t < 0.6 ? seg(t, [0, 0.6]) : t > 22.5 ? 1 - seg(t, [22.5, 23.4]) : 1;
+  svg.style.opacity = t < 0.6 ? seg(t, [0, 0.6]) : t > 24.4 ? 1 - seg(t, [24.4, 25.4]) : 1;
 }
 
 function runDemo(svg) {
@@ -363,6 +411,8 @@ const CSS = `
 .z-puff-c{transform-box:fill-box;transform-origin:center;animation:z-puffc 1s ease-in-out infinite}
 @keyframes z-puffc{0%,100%{transform:scale(.9)}50%{transform:scale(1.12)}}
 
+.z-lockring{transform-box:fill-box;transform-origin:center}
+
 .z-shimmer{transform-box:fill-box;transform-origin:100% 50%;animation:z-shim .8s ease-in-out infinite}
 @keyframes z-shim{0%,100%{transform:scaleX(.85);opacity:.45}50%{transform:scaleX(1.08);opacity:1}}
 .z-spark{animation:z-spark 1.4s linear infinite}
@@ -377,10 +427,6 @@ const CSS = `
 
 .z-sweep{animation:z-sweep 8s ease-in-out infinite}
 @keyframes z-sweep{0%{transform:translateX(-300px) skewX(-18deg);opacity:1}60%,100%{transform:translateX(300px) skewX(-18deg);opacity:1}}
-.z-sweep-u{animation:z-sweep-u 8s ease-in-out infinite}
-.z-sweep-l{animation:z-sweep-l 8s ease-in-out infinite}
-@keyframes z-sweep-u{0%{transform:translateY(0);opacity:0}10%{opacity:1}60%{transform:translateY(-185px);opacity:1}70%,100%{transform:translateY(-185px);opacity:0}}
-@keyframes z-sweep-l{0%{transform:translateY(0);opacity:0}10%{opacity:1}60%{transform:translateY(185px);opacity:1}70%,100%{transform:translateY(185px);opacity:0}}
 
 /* ── CALLOUT LOOPS — delete this block if your timeline already draws z-draw / fades z-label / z-value ── */
 .z-draw{animation:z-draw 14s ease-in-out infinite}
@@ -390,7 +436,7 @@ const CSS = `
 @keyframes z-type{0%{opacity:0;transform:translateX(-6px)}8%{opacity:1;transform:translateX(0)}88%{opacity:1}100%{opacity:0}}
 
 @media (prefers-reduced-motion: reduce){
- .z-float,.z-puff-c,.z-jit,.z-glow-pulse,.z-shimmer,.z-spark,.z-pulse,.z-blink,.z-strobe,.z-sweep,.z-sweep-u,.z-sweep-l,.z-spin-ghost,.z-blur,.z-draw,.z-label,.z-value{animation:none!important}
+ .z-float,.z-puff-c,.z-jit,.z-glow-pulse,.z-shimmer,.z-spark,.z-pulse,.z-blink,.z-strobe,.z-sweep,.z-spin-ghost,.z-blur,.z-draw,.z-label,.z-value{animation:none!important}
  .z-spin{animation-duration:9s!important}
 }
 `;
