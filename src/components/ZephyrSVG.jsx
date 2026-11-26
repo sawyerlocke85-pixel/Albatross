@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+]import { useEffect, useRef } from "react";
 
 /**
  * Zephyr Z1 — flat top-down schematic (ivory page, #6c9fbd body, dark ink outlines).
@@ -38,7 +38,7 @@ const Bolt = ({ x, y, r = 1.6 }) => (
 
 /* s = -1: left wing (top of screen), s = +1: right wing (bottom). The right wing is the higher one in the stack. */
 function Wing({ s }) {
-  const k = s < 0 ? "l" : "r";
+  const k = s < 0 ? "u" : "l"; // u = top/left wing, l = bottom/right wing (same names as the old file)
   const Y = (v) => s * v;
   return (
     <g className={`z-wing-${k}`}>
@@ -349,13 +349,13 @@ function pose(svg, t) {
 
   // 4. swing out (stowed = pointing at the tail), pivots at x = 96
   const sw = eo(seg(t, T.swing));
-  set("z-wing-l", "transform", `rotate(${-90 * (1 - sw)})`);
-  set("z-wing-r", "transform", `rotate(${90 * (1 - sw)})`);
+  set("z-wing-u", "transform", `rotate(${-90 * (1 - sw)})`);
+  set("z-wing-l", "transform", `rotate(${90 * (1 - sw)})`);
   set("z-band", "opacity", seg(t, [T.swing[0], T.swing[0] + 0.5]));
 
   // 5. level + lock: the higher (right) wing drops, shadow fades, latches click shut
   const lv = eio(seg(t, T.level));
-  set("z-wlift-r", "transform", `scale(${1 + 0.07 * (1 - lv)})`);
+  set("z-wlift-l", "transform", `scale(${1 + 0.07 * (1 - lv)})`);
   set("z-wshadow", "opacity", 0.32 * (1 - lv) * seg(t, [12.6, 13.6]));
   const lk = seg(t, T.lock);
   set("z-lockring", "transform", `scale(${1 + 1.6 * lk})`);
