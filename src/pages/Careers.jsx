@@ -17,7 +17,7 @@ export default function Careers() {
       <div className="wrap">
         <figure className="figure team-photo">
           <Picture image={team.photo} alt={team.alt} sizes="100vw" eager />
-          <figcaption className="label">The founding team. You would be working with these 3.</figcaption>
+          <figcaption className="label">The founding team. Join the Team.</figcaption>
         </figure>
       </div>
 
